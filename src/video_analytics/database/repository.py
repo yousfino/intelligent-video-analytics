@@ -1,5 +1,6 @@
 
 import logging
+from uuid import UUID
 from datetime import datetime
 from typing import Any
 
@@ -22,6 +23,7 @@ class IntrusionEventRepository:
         )
 
         record = IntrusionEvent(
+            **({'id': UUID(event['id'])} if 'id' in event else {}),
             timestamp=timestamp,
             event_type=event["event_type"],
             zone=event["zone"],

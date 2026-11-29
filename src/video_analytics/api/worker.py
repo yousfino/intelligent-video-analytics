@@ -1,5 +1,6 @@
 
 import logging
+from video_analytics.api.evidence import EvidenceRecorder
 from video_analytics.api.browser_source import BrowserSource
 from video_analytics.api.surveillance import Preview
 import threading
@@ -174,7 +175,9 @@ class AnalyticsWorker:
         intrusion_events = 0
         started_at = time.perf_counter()
 
+        evidence = EvidenceRecorder()
         try:
+            evidence.start()
             config = load_config(self.config_path)
             config["detector"]["model"] = self.model
 
@@ -293,6 +296,7 @@ class AnalyticsWorker:
                     active, frame = self.browser_source.take()
                     if active != browser_active:
                         pipeline.reset()
+                        evidence.reset()
                         browser_active = active
                         worker_state.update(source='browser' if active else str(self.source))
                     if active:
@@ -317,6 +321,7 @@ class AnalyticsWorker:
 
                     try:
                         self.preview.publish(frame, result, pipeline.zone)
+                        evidence.observe(self.preview.frame(), result.events)
                     except Exception:
                         logger.exception("Preview encoding failed")
 
@@ -372,6 +377,7 @@ class AnalyticsWorker:
             )
 
         finally:
+            evidence.stop()
 
             if "event_writer" in locals() and event_writer is not None:
                 stopped = event_writer.stop(timeout=15.0)

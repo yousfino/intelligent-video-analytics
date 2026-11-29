@@ -249,3 +249,25 @@ def stop_browser(request: Request):
     if not browser_source(request).stop(request.headers.get("X-Source-Token", "")):
         raise HTTPException(409, "Browser session expired")
     return Response(status_code=204)
+
+
+@router.get("/evidence/{event_id}")
+def evidence_status(event_id: __import__("uuid").UUID):
+    from video_analytics.api.evidence import root
+    return {"snapshot": (root() / f"{event_id}.jpg").is_file(),
+            "clip": (root() / f"{event_id}.avi").is_file()}
+
+
+@router.get("/evidence/{event_id}/{kind}")
+def evidence_file(event_id: __import__("uuid").UUID, kind: str):
+    from video_analytics.api.evidence import root
+    from fastapi.responses import FileResponse
+    if kind not in ("snapshot", "clip"):
+        raise HTTPException(404, "Unknown evidence type")
+    ext = "jpg" if kind == "snapshot" else "avi"
+    path = root() / f"{event_id}.{ext}"
+    if not path.is_file():
+        raise HTTPException(404, "Evidence unavailable or expired")
+    return FileResponse(path, media_type="image/jpeg" if kind == "snapshot" else "video/x-msvideo",
+                        filename=f"{event_id}.{ext}" if kind == "clip" else None,
+                        headers={"Cache-Control": "no-store"})
