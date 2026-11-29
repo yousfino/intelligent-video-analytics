@@ -1,0 +1,261 @@
+rule_files:
+  - ../rules/analytics-alerts.yml
+
+evaluation_interval: 5s
+
+tests:
+  # Test 1: API outage and recovery
+  - interval: 5s
+    input_series:
+      - series: 'up{job="video-analytics",instance="api:8000"}'
+        values: "0+0x12 1+0x12"
+
+    alert_rule_test:
+      - eval_time: 15s
+        alertname: AnalyticsAPIDown
+        exp_alerts: []
+
+      - eval_time: 40s
+        alertname: AnalyticsAPIDown
+        exp_alerts:
+          - exp_labels:
+              job: video-analytics
+              instance: api:8000
+              severity: critical
+              component: api
+            exp_annotations:
+              summary: "Analytics API is unavailable"
+              description: "Prometheus cannot scrape api:8000."
+
+      - eval_time: 90s
+        alertname: AnalyticsAPIDown
+        exp_alerts: []
+
+  # Test 2: Stalled inference
+  - interval: 5s
+    input_series:
+      - series: 'up{job="video-analytics",instance="api:8000"}'
+        values: "1+0x24"
+
+      - series: 'iva_frames_processed{job="video-analytics",instance="api:8000"}'
+        values: "100+0x24"
+
+    alert_rule_test:
+      - eval_time: 90s
+        alertname: AnalyticsInferenceStalled
+        exp_alerts:
+          - exp_labels:
+              job: video-analytics
+              instance: api:8000
+              severity: critical
+              component: inference
+            exp_annotations:
+              summary: "Analytics inference has stalled"
+              description: "The processed frame count is no longer increasing."
+
+  # Test 3: Healthy inference
+  - interval: 5s
+    input_series:
+      - series: 'up{job="video-analytics",instance="api:8000"}'
+        values: "1+0x24"
+
+      - series: 'iva_frames_processed{job="video-analytics",instance="api:8000"}'
+        values: "100+100x24"
+
+      - series: 'iva_throughput_fps{job="video-analytics",instance="api:8000"}'
+        values: "40+0x24"
+
+    alert_rule_test:
+      - eval_time: 90s
+        alertname: AnalyticsInferenceStalled
+        exp_alerts: []
+
+      - eval_time: 90s
+        alertname: AnalyticsLowThroughput
+        exp_alerts: []
+
+  # Test 4: Low inference throughput
+  - interval: 5s
+    input_series:
+      - series: 'up{job="video-analytics",instance="api:8000"}'
+        values: "1+0x24"
+
+      - series: 'iva_frames_processed{job="video-analytics",instance="api:8000"}'
+        values: "100+10x24"
+
+      - series: 'iva_throughput_fps{job="video-analytics",instance="api:8000"}'
+        values: "2+0x24"
+
+    alert_rule_test:
+      - eval_time: 90s
+        alertname: AnalyticsLowThroughput
+        exp_alerts:
+          - exp_labels:
+              job: video-analytics
+              instance: api:8000
+              severity: warning
+              component: inference
+            exp_annotations:
+              summary: "Analytics throughput is low"
+              description: "Inference throughput has remained below 5 FPS."
+
+  # Test 5: Unhealthy database writer
+  - interval: 5s
+    input_series:
+      - series: 'up{job="video-analytics",instance="api:8000"}'
+        values: "1+0x24"
+
+      - series: 'iva_db_writer_enabled{job="video-analytics",instance="api:8000"}'
+        values: "1+0x24"
+
+      - series: 'iva_db_writer_healthy{job="video-analytics",instance="api:8000"}'
+        values: "0+0x12 1+0x12"
+
+    alert_rule_test:
+      - eval_time: 10s
+        alertname: DatabaseWriterUnhealthy
+        exp_alerts: []
+
+      - eval_time: 30s
+        alertname: DatabaseWriterUnhealthy
+        exp_alerts:
+          - exp_labels:
+              job: video-analytics
+              instance: api:8000
+              severity: critical
+              component: persistence
+            exp_annotations:
+              summary: "Database writer is unhealthy"
+              description: "The asynchronous event writer failed its health checks."
+
+      - eval_time: 90s
+        alertname: DatabaseWriterUnhealthy
+        exp_alerts: []
+
+  # Test 6: Dead database writer
+  - interval: 5s
+    input_series:
+      - series: 'up{job="video-analytics",instance="api:8000"}'
+        values: "1+0x12"
+
+      - series: 'iva_db_writer_enabled{job="video-analytics",instance="api:8000"}'
+        values: "1+0x12"
+
+      - series: 'iva_db_writer_alive{job="video-analytics",instance="api:8000"}'
+        values: "0+0x12"
+
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: DatabaseWriterDead
+        exp_alerts:
+          - exp_labels:
+              job: video-analytics
+              instance: api:8000
+              severity: critical
+              component: persistence
+            exp_annotations:
+              summary: "Database writer thread is unavailable"
+              description: "The enabled database writer is not running."
+
+  # Test 7: Database persistence intentionally disabled
+  - interval: 5s
+    input_series:
+      - series: 'up{job="video-analytics",instance="api:8000"}'
+        values: "1+0x24"
+
+      - series: 'iva_db_writer_enabled{job="video-analytics",instance="api:8000"}'
+        values: "0+0x24"
+
+      - series: 'iva_db_writer_healthy{job="video-analytics",instance="api:8000"}'
+        values: "0+0x24"
+
+      - series: 'iva_db_writer_alive{job="video-analytics",instance="api:8000"}'
+        values: "0+0x24"
+
+    alert_rule_test:
+      - eval_time: 90s
+        alertname: DatabaseWriterUnhealthy
+        exp_alerts: []
+
+      - eval_time: 90s
+        alertname: DatabaseWriterDead
+        exp_alerts: []
+
+  # Test 8: Database queue pressure
+  - interval: 5s
+    input_series:
+      - series: 'up{job="video-analytics",instance="api:8000"}'
+        values: "1+0x24"
+
+      - series: 'iva_db_writer_enabled{job="video-analytics",instance="api:8000"}'
+        values: "1+0x24"
+
+      - series: 'iva_db_queue_utilization{job="video-analytics",instance="api:8000"}'
+        values: "0.9+0x24"
+
+    alert_rule_test:
+      - eval_time: 15s
+        alertname: DatabaseQueuePressure
+        exp_alerts: []
+
+      - eval_time: 60s
+        alertname: DatabaseQueuePressure
+        exp_alerts:
+          - exp_labels:
+              job: video-analytics
+              instance: api:8000
+              severity: warning
+              component: persistence
+            exp_annotations:
+              summary: "Database event queue is nearly full"
+              description: "At least 80 percent of the database queue is occupied."
+
+  # Test 9: Failed database events
+  - interval: 5s
+    input_series:
+      - series: 'up{job="video-analytics",instance="api:8000"}'
+        values: "1+0x24"
+
+      - series: 'iva_db_writer_enabled{job="video-analytics",instance="api:8000"}'
+        values: "1+0x24"
+
+      - series: 'iva_db_events_failed{job="video-analytics",instance="api:8000"}'
+        values: "0+0x5 1+1x18"
+
+    alert_rule_test:
+      - eval_time: 60s
+        alertname: DatabaseEventsFailed
+        exp_alerts:
+          - exp_labels:
+              job: video-analytics
+              instance: api:8000
+              severity: warning
+              component: persistence
+            exp_annotations:
+              summary: "Database event persistence failures detected"
+              description: "One or more events exhausted their database retries."
+
+  # Test 10: Dropped database events
+  - interval: 5s
+    input_series:
+      - series: 'up{job="video-analytics",instance="api:8000"}'
+        values: "1+0x24"
+
+      - series: 'iva_db_writer_enabled{job="video-analytics",instance="api:8000"}'
+        values: "1+0x24"
+
+      - series: 'iva_db_events_dropped{job="video-analytics",instance="api:8000"}'
+        values: "0+0x5 1+1x18"
+
+    alert_rule_test:
+      - eval_time: 60s
+        alertname: DatabaseEventsDropped
+        exp_alerts:
+          - exp_labels:
+              job: video-analytics
+              instance: api:8000
+              severity: critical
+              component: persistence
+            exp_annotations:
+              summary: "Database events have been dropped"
+              description: "One or more intrusion events were rejected by the writer."
