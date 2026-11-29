@@ -1,0 +1,10 @@
+services:
+  frontend:
+    build: ./frontend
+    container_name: iva-frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8088:8080"
+    depends_on:
+      api:
+        condition: service_healthy
