@@ -18,6 +18,10 @@ services:
       - "--storage.tsdb.retention.time=15d"
       - "--web.enable-lifecycle"
 
+    depends_on:
+      alertmanager:
+        condition: service_healthy
+
     healthcheck:
       test:
         - CMD
@@ -51,6 +55,50 @@ services:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
 
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    container_name: iva-alertmanager
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9093:9093"
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+      - "--cluster.listen-address="
+    depends_on:
+      alert-webhook:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9093/-/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  alert-webhook:
+    build:
+      context: ./monitoring/webhook
+    image: intelligent-video-analytics:alert-webhook
+    container_name: iva-alert-webhook
+    restart: unless-stopped
+    expose: ["8080"]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
 volumes:
+  alertmanager_data:
   prometheus_data:
   grafana_data:
