@@ -1,5 +1,6 @@
 
 import logging
+from video_analytics.api.browser_source import BrowserSource
 from video_analytics.api.surveillance import Preview
 import threading
 import time
@@ -54,6 +55,7 @@ class AnalyticsWorker:
         self.stream = None
         self.event_writer = None
         self.preview = Preview()
+        self.browser_source = BrowserSource()
 
         self.database_enabled = (
             os.getenv(
@@ -286,7 +288,22 @@ class AnalyticsWorker:
                 return
 
             with closing(self.stream.frames()) as frames:
-                for frame in frames:
+                browser_active = False
+                while not self.stop_event.is_set():
+                    active, frame = self.browser_source.take()
+                    if active != browser_active:
+                        pipeline.reset()
+                        browser_active = active
+                        worker_state.update(source='browser' if active else str(self.source))
+                    if active:
+                        if frame is None:
+                            self.stop_event.wait(0.01)
+                            continue
+                    else:
+                        try:
+                            frame = next(frames)
+                        except StopIteration:
+                            break
                     if self.stop_event.is_set():
                         break
 

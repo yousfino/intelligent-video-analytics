@@ -132,3 +132,48 @@ def put_zone(value: ZoneInput, request: Request):
             raise HTTPException(503, "Zone unavailable")
         state.pending = zone
     return {"name": zone.name, "points": zone.normalized_points, "pending": True}
+
+def browser_source(request):
+    worker = getattr(request.app.state, "analytics_worker", None)
+    if worker is None:
+        raise HTTPException(503, "Worker unavailable")
+    return worker.browser_source
+
+
+@router.post("/browser/start")
+def start_browser(request: Request):
+    try:
+        return {"token": browser_source(request).start()}
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/browser/frame")
+async def browser_frame(request: Request):
+    from starlette.concurrency import run_in_threadpool
+    token = request.headers.get("X-Source-Token", "")
+    data = bytearray()
+    async for chunk in request.stream():
+        data.extend(chunk)
+        if len(data) > 1024 * 1024:
+            raise HTTPException(413, "Frame too large")
+    if not data or data[:2] != b"\xff\xd8":
+        raise HTTPException(422, "JPEG required")
+    def decode():
+        try:
+            frame = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_REDUCED_COLOR_2)
+        except cv2.error:
+            frame = None
+        if frame is None or frame.shape[0] * frame.shape[1] > 1920 * 1080:
+            raise HTTPException(422, "Invalid frame dimensions")
+        if not browser_source(request).submit(token, frame):
+            raise HTTPException(409, "Browser session expired")
+    await run_in_threadpool(decode)
+    return Response(status_code=204)
+
+
+@router.post("/browser/stop")
+def stop_browser(request: Request):
+    if not browser_source(request).stop(request.headers.get("X-Source-Token", "")):
+        raise HTTPException(409, "Browser session expired")
+    return Response(status_code=204)
