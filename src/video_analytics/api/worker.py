@@ -1,5 +1,6 @@
 
 import logging
+from video_analytics.api.surveillance import Preview
 import threading
 import time
 
@@ -52,6 +53,7 @@ class AnalyticsWorker:
         self.thread = None
         self.stream = None
         self.event_writer = None
+        self.preview = Preview()
 
         self.database_enabled = (
             os.getenv(
@@ -195,6 +197,8 @@ class AnalyticsWorker:
                 config["zones"]["config_path"]
             )
 
+            self.preview.configure(zone)
+
             event_logger = EventLogger(
                 config["events"]["output_path"]
             )
@@ -288,10 +292,16 @@ class AnalyticsWorker:
 
                     frames_processed += 1
 
+                    self.preview.apply(pipeline)
                     result = pipeline.process_frame(
                         frame,
                         frames_processed,
                     )
+
+                    try:
+                        self.preview.publish(frame, result, pipeline.zone)
+                    except Exception:
+                        logger.exception("Preview encoding failed")
 
                     intrusion_events += len(result.events)
 

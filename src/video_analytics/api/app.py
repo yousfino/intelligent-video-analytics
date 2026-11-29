@@ -306,3 +306,6 @@ def prometheus_metrics(request: Request):
         content=render_metrics(),
         media_type=CONTENT_TYPE_LATEST,
     )
+
+from video_analytics.api.surveillance import router as surveillance_router
+app.include_router(surveillance_router)
