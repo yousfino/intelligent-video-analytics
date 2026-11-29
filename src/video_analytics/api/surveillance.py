@@ -3,6 +3,9 @@ import threading
 import time
 import math
 import json
+import os
+import tempfile
+from video_analytics.zone_set import ManagedZone, ZoneSet, members
 from pathlib import Path
 
 import cv2
@@ -17,6 +20,7 @@ router = APIRouter(prefix="/surveillance")
 
 class ZoneInput(BaseModel):
     name: str = Field(min_length=1, max_length=80)
+    enabled: bool = True
     points: list[tuple[float, float]] = Field(min_length=3, max_length=64)
 
 
@@ -28,7 +32,46 @@ def validate_zone(value):
         raise ValueError("Vertices must be distinct")
     if abs(cv2.contourArea(np.array(points, dtype=np.float32))) < 0.0001:
         raise ValueError("Polygon area is too small")
-    return RestrictedZone(value.name, [list(p) for p in points])
+    def cross(a,b,c):
+        return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+    def intersects(a,b,c,d):
+        return (max(min(a[0],b[0]),min(c[0],d[0])) <= min(max(a[0],b[0]),max(c[0],d[0]))
+                and max(min(a[1],b[1]),min(c[1],d[1])) <= min(max(a[1],b[1]),max(c[1],d[1]))
+                and cross(a,b,c)*cross(a,b,d) <= 0 and cross(c,d,a)*cross(c,d,b) <= 0)
+    n = len(points)
+    for i in range(n):
+        for j in range(i+1,n):
+            if j == i+1 or (i == 0 and j == n-1):
+                continue
+            if intersects(points[i],points[(i+1)%n],points[j],points[(j+1)%n]):
+                raise ValueError("Polygon edges intersect")
+    return ManagedZone(value.name, [list(p) for p in points], enabled=value.enabled)
+
+
+class ZoneCollection(BaseModel):
+    zones: list[ZoneInput] = Field(max_length=32)
+
+
+def build_zones(values):
+    zones = [validate_zone(value) for value in values]
+    if len({z.name for z in zones}) != len(zones):
+        raise ValueError("Zone names must be unique")
+    return ZoneSet(zones)
+
+
+def persist_zones(path, zones):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"zones": [z.payload() for z in zones.zones]}, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
 
 
 class Preview:
@@ -40,15 +83,21 @@ class Preview:
         self.zone = None
         self.pending = None
         self.last_publish = 0.0
+        self.zone_path = Path(os.getenv('ANALYTICS_ZONE_STORE', 'outputs/settings/zones.json'))
 
     def configure(self, zone):
         with self.lock:
-            self.zone = zone
-            self.pending = None
+            if self.zone_path.exists():
+                self.zone = build_zones(ZoneCollection.model_validate_json(self.zone_path.read_text()).zones)
+            else:
+                self.zone = ZoneSet([ManagedZone(zone.name, zone.normalized_points)])
+            self.pending = self.zone
 
     def apply(self, pipeline):
         with self.lock:
             if self.pending is not None:
+                previous = {z.name: z for z in members(pipeline.zone)}
+                self.pending.zones = [previous[z.name] if isinstance(previous.get(z.name), ManagedZone) and previous[z.name].payload() == z.payload() else z for z in self.pending.zones]
                 pipeline.zone = self.pending
                 self.zone = self.pending
                 self.pending = None
@@ -60,7 +109,11 @@ class Preview:
         self.last_publish = now
         image = frame.copy()
         h, w = image.shape[:2]
-        cv2.polylines(image, [zone.polygon(w, h)], True, (0, 0, 255), 2)
+        for item in members(zone):
+            if getattr(item, 'enabled', True):
+                cv2.polylines(image, [item.polygon(w, h)], True, (0, 0, 255), 2)
+                x, y = item.polygon(w, h)[0]
+                cv2.putText(image, item.name, (int(x), max(15, int(y))), cv2.FONT_HERSHEY_SIMPLEX, .5, (0, 0, 255), 1)
         if result.tracks.tracker_id is not None:
             for box, tid in zip(result.tracks.xyxy, result.tracks.tracker_id):
                 x1, y1, x2, y2 = map(int, box)
@@ -110,28 +163,47 @@ def stream(request: Request):
     return StreamingResponse(generate(), media_type="multipart/x-mixed-replace; boundary=frame")
 
 
-@router.get("/zone")
-def get_zone(request: Request):
+@router.get("/zones")
+def get_zones(request: Request):
     state = preview(request)
     with state.lock:
         zone = state.pending or state.zone
         if zone is None:
-            raise HTTPException(503, "Zone unavailable")
-        return {"name": zone.name, "points": zone.normalized_points, "pending": state.pending is not None}
+            raise HTTPException(503, "Zones unavailable")
+        return {"zones": [z.payload() for z in zone.zones], "pending": state.pending is not None}
 
 
-@router.put("/zone")
-def put_zone(value: ZoneInput, request: Request):
+@router.put("/zones")
+def put_zones(value: ZoneCollection, request: Request):
     state = preview(request)
     try:
-        zone = validate_zone(value)
+        zones = build_zones(value.zones)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     with state.lock:
         if state.zone is None:
-            raise HTTPException(503, "Zone unavailable")
-        state.pending = zone
-    return {"name": zone.name, "points": zone.normalized_points, "pending": True}
+            raise HTTPException(503, "Zones unavailable")
+        try:
+            persist_zones(state.zone_path, zones)
+        except OSError as exc:
+            raise HTTPException(503, "Cannot persist zones") from exc
+        state.pending = zones
+    return {"zones": [z.payload() for z in zones.zones], "pending": True}
+
+
+@router.get("/zone")
+def get_zone(request: Request):
+    result = get_zones(request)
+    if not result["zones"]:
+        raise HTTPException(404, "No zones configured")
+    return {**result["zones"][0], "pending": result["pending"]}
+
+
+@router.put("/zone")
+def put_zone(value: ZoneInput, request: Request):
+    result = put_zones(ZoneCollection(zones=[value]), request)
+    return {**result["zones"][0], "pending": True}
+
 
 def browser_source(request):
     worker = getattr(request.app.state, "analytics_worker", None)

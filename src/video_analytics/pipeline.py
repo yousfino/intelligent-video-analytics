@@ -7,6 +7,7 @@ from .detectors.base import BaseDetector
 from .events import EventLogger
 from .tracker import ByteTrackTracker
 from .zones import RestrictedZone
+from .zone_set import members
 import time
 
 from .monitoring import PerformanceMonitor, PerformanceSnapshot
@@ -62,35 +63,22 @@ class AnalyticsPipeline:
         start = time.perf_counter()
 
         inside_ids = set()
-
-        if tracks.tracker_id is not None:
-            for box, track_id in zip(
-                tracks.xyxy, tracks.tracker_id
-            ):
-                x1, y1, x2, y2 = map(int, box)
-
-                foot_point = (
-                    int((x1 + x2) / 2),
-                    y2,
-                )
-
-                if self.zone.contains(
-                    foot_point, width, height
-                ):
-                    inside_ids.add(int(track_id))
-
-        entered_ids = self.zone.update(inside_ids)
-
         events = []
-
-        for track_id in sorted(entered_ids):
-            event = self.logger.log_intrusion(
-                zone=self.zone.name,
-                track_id=track_id,
-                frame_number=frame_number,
-                model=self.model_name,
-            )
-            events.append(event)
+        for zone in members(self.zone):
+            if not getattr(zone, "enabled", True):
+                continue
+            current = set()
+            if tracks.tracker_id is not None:
+                for box, track_id in zip(tracks.xyxy, tracks.tracker_id):
+                    x1, y1, x2, y2 = map(int, box)
+                    if zone.contains((int((x1 + x2) / 2), y2), width, height):
+                        current.add(int(track_id))
+            inside_ids.update(current)
+            for track_id in sorted(zone.update(current)):
+                events.append(self.logger.log_intrusion(
+                    zone=zone.name, track_id=track_id,
+                    frame_number=frame_number, model=self.model_name,
+                ))
 
         analytics_ms = (
             time.perf_counter() - start
@@ -112,4 +100,8 @@ class AnalyticsPipeline:
 
     def reset(self):
         self.tracker.reset()
-        self.zone.active_ids.clear()
+        for zone in members(self.zone):
+            if hasattr(zone, 'reset'):
+                zone.reset()
+            else:
+                zone.active_ids.clear()
