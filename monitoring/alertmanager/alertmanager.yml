@@ -1,0 +1,37 @@
+global:
+  resolve_timeout: 5m
+route:
+  receiver: default-webhook
+  group_by: [alertname, instance, severity]
+  group_wait: 10s
+  group_interval: 30s
+  repeat_interval: 4h
+  routes:
+    - matchers: ['severity="critical"']
+      receiver: critical-webhook
+      group_wait: 5s
+      repeat_interval: 1h
+    - matchers: ['severity="warning"']
+      receiver: warning-webhook
+      group_wait: 15s
+      group_interval: 1m
+receivers:
+  - name: default-webhook
+    webhook_configs:
+      - url: http://alert-webhook:8080/default
+        send_resolved: true
+  - name: critical-webhook
+    webhook_configs:
+      - url: http://alert-webhook:8080/critical
+        send_resolved: true
+  - name: warning-webhook
+    webhook_configs:
+      - url: http://alert-webhook:8080/warning
+        send_resolved: true
+inhibit_rules:
+  - source_matchers: ['alertname="AnalyticsAPIDown"']
+    target_matchers: ['component=~"inference|persistence"']
+    equal: [application, environment, instance]
+  - source_matchers: ['alertname="DatabaseWriterDead"']
+    target_matchers: ['alertname="DatabaseWriterUnhealthy"']
+    equal: [application, environment, instance]

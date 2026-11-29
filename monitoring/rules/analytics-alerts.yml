@@ -1,0 +1,163 @@
+groups:
+  - name: analytics_availability
+    interval: 5s
+
+    rules:
+      - alert: AnalyticsAPIDown
+        expr: up{job="video-analytics"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          component: api
+        annotations:
+          summary: "Analytics API is unavailable"
+          description: "Prometheus cannot scrape {{ $labels.instance }}."
+
+      - alert: AnalyticsInferenceStalled
+        expr: |
+          (
+            changes(iva_frames_processed{job="video-analytics"}[30s]) == 0
+          )
+          and
+          (
+            count_over_time(iva_frames_processed{job="video-analytics"}[30s]) >= 5
+          )
+          and
+          (
+            up{job="video-analytics"} == 1
+          )
+        for: 30s
+        labels:
+          severity: critical
+          component: inference
+        annotations:
+          summary: "Analytics inference has stalled"
+          description: "The processed frame count is no longer increasing."
+
+      - alert: AnalyticsLowThroughput
+        expr: |
+          (
+            iva_throughput_fps{job="video-analytics"} < 5
+          )
+          and
+          (
+            iva_frames_processed{job="video-analytics"} > 0
+          )
+          and
+          (
+            up{job="video-analytics"} == 1
+          )
+        for: 1m
+        labels:
+          severity: warning
+          component: inference
+        annotations:
+          summary: "Analytics throughput is low"
+          description: "Inference throughput has remained below 5 FPS."
+
+  - name: analytics_persistence
+    interval: 5s
+
+    rules:
+      - alert: DatabaseWriterUnhealthy
+        expr: |
+          (
+            iva_db_writer_healthy{job="video-analytics"} == 0
+          )
+          and
+          (
+            iva_db_writer_enabled{job="video-analytics"} == 1
+          )
+          and
+          (
+            up{job="video-analytics"} == 1
+          )
+        for: 15s
+        labels:
+          severity: critical
+          component: persistence
+        annotations:
+          summary: "Database writer is unhealthy"
+          description: "The asynchronous event writer failed its health checks."
+
+      - alert: DatabaseWriterDead
+        expr: |
+          (
+            iva_db_writer_alive{job="video-analytics"} == 0
+          )
+          and
+          (
+            iva_db_writer_enabled{job="video-analytics"} == 1
+          )
+          and
+          (
+            up{job="video-analytics"} == 1
+          )
+        for: 15s
+        labels:
+          severity: critical
+          component: persistence
+        annotations:
+          summary: "Database writer thread is unavailable"
+          description: "The enabled database writer is not running."
+
+      - alert: DatabaseQueuePressure
+        expr: |
+          (
+            iva_db_queue_utilization{job="video-analytics"} >= 0.8
+          )
+          and
+          (
+            iva_db_writer_enabled{job="video-analytics"} == 1
+          )
+          and
+          (
+            up{job="video-analytics"} == 1
+          )
+        for: 30s
+        labels:
+          severity: warning
+          component: persistence
+        annotations:
+          summary: "Database event queue is nearly full"
+          description: "At least 80 percent of the database queue is occupied."
+
+      - alert: DatabaseEventsFailed
+        expr: |
+          (
+            increase(iva_db_events_failed{job="video-analytics"}[5m]) > 0
+          )
+          and
+          (
+            iva_db_writer_enabled{job="video-analytics"} == 1
+          )
+          and
+          (
+            up{job="video-analytics"} == 1
+          )
+        labels:
+          severity: warning
+          component: persistence
+        annotations:
+          summary: "Database event persistence failures detected"
+          description: "One or more events exhausted their database retries."
+
+      - alert: DatabaseEventsDropped
+        expr: |
+          (
+            increase(iva_db_events_dropped{job="video-analytics"}[5m]) > 0
+          )
+          and
+          (
+            iva_db_writer_enabled{job="video-analytics"} == 1
+          )
+          and
+          (
+            up{job="video-analytics"} == 1
+          )
+        labels:
+          severity: critical
+          component: persistence
+        annotations:
+          summary: "Database events have been dropped"
+          description: "One or more intrusion events were rejected by the writer."

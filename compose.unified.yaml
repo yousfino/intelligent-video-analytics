@@ -1,0 +1,48 @@
+services:
+  api:
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+
+      ANALYTICS_MAX_FRAME_AGE_SECONDS: "15"
+
+      ANALYTICS_RECONNECT_DELAY_SECONDS: "${ANALYTICS_RECONNECT_DELAY_SECONDS:-3}"
+      ANALYTICS_MAX_RECONNECT_ATTEMPTS: "${ANALYTICS_MAX_RECONNECT_ATTEMPTS:-0}"
+
+      ANALYTICS_WATCHDOG_ENABLED: "${ANALYTICS_WATCHDOG_ENABLED:-true}"
+      ANALYTICS_WATCHDOG_INTERVAL_SECONDS: "${ANALYTICS_WATCHDOG_INTERVAL_SECONDS:-5}"
+      ANALYTICS_WATCHDOG_STARTUP_TIMEOUT_SECONDS: "${ANALYTICS_WATCHDOG_STARTUP_TIMEOUT_SECONDS:-120}"
+      ANALYTICS_WATCHDOG_FRAME_TIMEOUT_SECONDS: "${ANALYTICS_WATCHDOG_FRAME_TIMEOUT_SECONDS:-60}"
+      ANALYTICS_WATCHDOG_RECONNECT_TIMEOUT_SECONDS: "${ANALYTICS_WATCHDOG_RECONNECT_TIMEOUT_SECONDS:-0}"
+      ANALYTICS_DB_WRITER_TIMEOUT_SECONDS: "${ANALYTICS_DB_WRITER_TIMEOUT_SECONDS:-30}"
+      ANALYTICS_DB_MAX_CONSECUTIVE_FAILURES: "${ANALYTICS_DB_MAX_CONSECUTIVE_FAILURES:-3}"
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    stop_grace_period: 45s
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/ready', timeout=10)"
+      interval: 15s
+      timeout: 12s
+      retries: 5
+      start_period: 90s
+
+  prometheus:
+    volumes:
+      - ./monitoring/prometheus.docker.yml:/etc/prometheus/prometheus.yml:ro
+
+    depends_on:
+      api:
+        condition: service_healthy
+
+  grafana:
+    depends_on:
+      prometheus:
+        condition: service_healthy
