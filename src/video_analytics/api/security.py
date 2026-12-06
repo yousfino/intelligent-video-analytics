@@ -97,7 +97,7 @@ class SecurityMiddleware:
         if scope["path"] not in PUBLIC and not valid(token):
             return await JSONResponse({"detail":"Authentication required"},401)(scope,receive,send)
         async def checked_send(message):
-            if scope["path"] not in PUBLIC and message["type"] == "http.response.body" and not valid(token):
+            if scope["path"] not in PUBLIC and scope["path"] != "/auth/logout" and message["type"] == "http.response.body" and not valid(token):
                 await send({"type":"http.response.body","body":b"","more_body":False})
                 raise RuntimeError("Session expired")
             await send(message)
