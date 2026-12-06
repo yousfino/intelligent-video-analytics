@@ -312,3 +312,7 @@ app.include_router(surveillance_router)
 
 from video_analytics.api.interactive import router as interactive_router
 app.include_router(interactive_router)
+
+from video_analytics.api.security import router as auth_router, SecurityMiddleware
+app.include_router(auth_router)
+app.add_middleware(SecurityMiddleware)

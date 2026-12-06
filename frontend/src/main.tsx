@@ -1,4 +1,5 @@
 import {Jobs,SettingsPanel,Alerts} from './Interactive';
+import AuthGate from './AuthGate';
 import Evidence from './Evidence';
 import ZoneEditor from './ZoneEditor';
 import BrowserCapture from './BrowserCapture';
@@ -29,4 +30,4 @@ function App(){
  {page===5&&<><SettingsPanel/><div className="panel"><h2>Current configuration</h2><p>Model: {status?.model}</p><p>Source: {status?.source}</p><p>Worker: {status?.status}</p><p>Model and source changes require deployment configuration and restart.</p><a href="http://localhost:3000" target="_blank" rel="noreferrer">Open Grafana</a></div></>}
  </main></div>
 }
-createRoot(document.getElementById('root')!).render(<App/>);
+createRoot(document.getElementById('root')!).render(<AuthGate><App/></AuthGate>);

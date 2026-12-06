@@ -15,6 +15,9 @@ services:
       - "127.0.0.1:8000:8000"
 
     environment:
+      IVA_AUTH_ENABLED: ${IVA_AUTH_ENABLED:-true}
+      IVA_ADMIN_PASSWORD: ${IVA_ADMIN_PASSWORD:-}
+
       PYTHONPATH: /app/src
       PYTHONUNBUFFERED: "1"
 
