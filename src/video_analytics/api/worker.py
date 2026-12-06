@@ -1,5 +1,7 @@
 
 import logging
+from video_analytics.api.interactive import Interactive
+from video_analytics.zone_set import members
 from video_analytics.api.evidence import EvidenceRecorder
 from video_analytics.api.browser_source import BrowserSource
 from video_analytics.api.surveillance import Preview
@@ -56,6 +58,7 @@ class AnalyticsWorker:
         self.stream = None
         self.event_writer = None
         self.preview = Preview()
+        self.interactive = Interactive()
         self.browser_source = BrowserSource()
 
         self.database_enabled = (
@@ -177,6 +180,7 @@ class AnalyticsWorker:
 
         evidence = EvidenceRecorder()
         try:
+            self.interactive.load()
             evidence.start()
             config = load_config(self.config_path)
             config["detector"]["model"] = self.model
@@ -291,15 +295,19 @@ class AnalyticsWorker:
                 return
 
             with closing(self.stream.frames()) as frames:
-                browser_active = False
+                current_source = None
                 while not self.stop_event.is_set():
                     active, frame = self.browser_source.take()
-                    if active != browser_active:
+                    job_id, job_frame = self.interactive.take()
+                    source = 'job:' + job_id if job_id else ('browser' if active else str(self.source))
+                    if source != current_source:
                         pipeline.reset()
                         evidence.reset()
-                        browser_active = active
-                        worker_state.update(source='browser' if active else str(self.source))
-                    if active:
+                        current_source = source
+                        worker_state.update(source=source)
+                    if job_id:
+                        frame = job_frame
+                    elif active:
                         if frame is None:
                             self.stop_event.wait(0.01)
                             continue
@@ -314,6 +322,13 @@ class AnalyticsWorker:
                     frames_processed += 1
 
                     self.preview.apply(pipeline)
+                    settings = self.interactive.settings
+                    for zone in members(pipeline.zone):
+                        if hasattr(zone, 'entry_frames'):
+                            zone.entry_frames = settings.entry_frames
+                            zone.exit_frames = settings.exit_frames
+                    evidence.retention_days = settings.retention_days
+                    evidence.storage_mib = settings.storage_mib
                     result = pipeline.process_frame(
                         frame,
                         frames_processed,
@@ -325,6 +340,7 @@ class AnalyticsWorker:
                     except Exception:
                         logger.exception("Preview encoding failed")
 
+                    self.interactive.record(job_id, result.events)
                     intrusion_events += len(result.events)
 
                     if event_writer is not None:
@@ -377,6 +393,7 @@ class AnalyticsWorker:
             )
 
         finally:
+            self.interactive.finish('interrupted')
             evidence.stop()
 
             if "event_writer" in locals() and event_writer is not None:

@@ -309,3 +309,6 @@ def prometheus_metrics(request: Request):
 
 from video_analytics.api.surveillance import router as surveillance_router
 app.include_router(surveillance_router)
+
+from video_analytics.api.interactive import router as interactive_router
+app.include_router(interactive_router)

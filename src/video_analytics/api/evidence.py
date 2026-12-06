@@ -18,6 +18,8 @@ def root():
 class EvidenceRecorder:
     def __init__(self, directory=None, fps=5, pre_seconds=3, post_seconds=3):
         self.directory = Path(directory) if directory is not None else root()
+        self.retention_days = 7
+        self.storage_mib = 1024
         self.fps = fps
         self.pre_seconds = pre_seconds
         self.post_seconds = post_seconds
@@ -108,7 +110,7 @@ class EvidenceRecorder:
         tmp.replace(self.directory / (key + ".avi"))
 
     def cleanup(self):
-        cutoff = time.time() - 7 * 86400
+        cutoff = time.time() - self.retention_days * 86400
         entries = []
         for path in self.directory.iterdir():
             if path.is_file() and path.suffix in (".jpg", ".avi", ".tmp"):
@@ -119,7 +121,7 @@ class EvidenceRecorder:
                     entries.append((stat.st_mtime, stat.st_size, path))
         total = sum(x[1] for x in entries)
         for _, size, path in sorted(entries):
-            if total <= 1024 ** 3:
+            if total <= self.storage_mib * 1024 ** 2:
                 break
             path.unlink(missing_ok=True)
             total -= size
