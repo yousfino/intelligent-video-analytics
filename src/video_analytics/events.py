@@ -1,5 +1,6 @@
 
 import json
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -19,6 +20,7 @@ class EventLogger:
         model: str,
     ) -> dict:
         event = {
+            "id": str(uuid.uuid4()),
             "timestamp": datetime.now(
                 timezone.utc
             ).isoformat(),
