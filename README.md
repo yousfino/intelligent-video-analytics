@@ -20,4 +20,6 @@ A local, GPU-accelerated pedestrian surveillance platform that detects and track
 | Present to nontechnical audiences | [Nontechnical presentation](docs/nontechnical-presentation.md) |
 | Understand risks and troubleshoot | [Limitations](docs/limitations.md) |
 
-**Release status:** Sprint 7 local prototype. 131 backend tests and one mocked browser test passed during acceptance; both PR checks passed according to the developer's validation. Not certified for public deployment. Original weights and videos are not in Git; see setup guides. No segmentation, vision-language model, TensorRT or multi-camera implementation is claimed.
+**Model assets:** The [v0.7.0 GitHub Release](https://github.com/yousfino/intelligent-video-analytics/releases/tag/v0.7.0) now includes both trained checkpoints and `SHA256SUMS.txt`. Download and verify them by following [pretrained setup](docs/setup-pretrained.md).
+
+**Release status:** Sprint 7 local prototype. 131 backend tests and one mocked browser test passed during acceptance; both PR checks passed according to the developer's validation. Not certified for public deployment. Original weights are available as release assets, not tracked Git files; example input videos are not supplied. See setup guides. No segmentation, vision-language model, TensorRT or multi-camera implementation is claimed.

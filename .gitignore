@@ -22,3 +22,6 @@ mlruns/
 mlartifacts/
 
 inputs/
+
+# Downloaded release checksum manifest; not part of source control
+/SHA256SUMS.txt

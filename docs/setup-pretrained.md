@@ -9,21 +9,57 @@ git switch main
 git rev-parse HEAD
 ```
 
-## 2. Obtain the original weights
-**Blocking prerequisite:** the original weights are excluded by Git and no GitHub releases existed at documentation review. A clone alone cannot recover them. If the original files still exist, the maintainer should publish them as trusted release assets (subject to model licensing), with SHA-256 hashes. If lost, follow [training](setup-training.md); retraining does not reproduce identical bytes.
+## 2. Obtain the original trained checkpoints from GitHub Release v0.7.0
 
-Required paths (only the selected model is needed):
+The original trained weights are excluded from Git but are now published as release assets. Release: https://github.com/yousfino/intelligent-video-analytics/releases/tag/v0.7.0
+
+Published assets: `best.pt` (YOLO11n), `checkpoint_best_total.pth` (RF-DETR Nano), and `SHA256SUMS.txt` (SHA-256 verification manifest). These are separate from the Git source tree.
+
+From the repository root in PowerShell:
+
+```powershell
+$release = "https://github.com/yousfino/intelligent-video-analytics/releases/download/v0.7.0"
+New-Item -ItemType Directory -Force outputs/training/yolo-penn-fudan/weights, outputs/training/rfdetr-penn-fudan, inputs | Out-Null
+Invoke-WebRequest "$release/best.pt" -OutFile "outputs/training/yolo-penn-fudan/weights/best.pt"
+Invoke-WebRequest "$release/checkpoint_best_total.pth" -OutFile "outputs/training/rfdetr-penn-fudan/checkpoint_best_total.pth"
+Invoke-WebRequest "$release/SHA256SUMS.txt" -OutFile "SHA256SUMS.txt"
+```
+
+### Verify downloaded weights
+
+Check both files against the release manifest before loading any PyTorch checkpoint:
+
+```powershell
+$expected = @{}
+Get-Content "SHA256SUMS.txt" | ForEach-Object {
+    if ($_ -notmatch '^([a-fA-F0-9]{64})\s+\*?(.+?)\s*$') { throw "Invalid checksum entry: $_" }
+    $expected[$Matches[2]] = $Matches[1].ToUpperInvariant()
+}
+$models = @{
+    "best.pt" = "outputs/training/yolo-penn-fudan/weights/best.pt"
+    "checkpoint_best_total.pth" = "outputs/training/rfdetr-penn-fudan/checkpoint_best_total.pth"
+}
+foreach ($name in $models.Keys) {
+    if (-not $expected.ContainsKey($name)) { throw "Missing checksum entry: $name" }
+    if (-not (Test-Path $models[$name])) { throw "Checkpoint file missing: $name" }
+    $actual = (Get-FileHash -Algorithm SHA256 -Path $models[$name]).Hash
+    if ($actual -ne $expected[$name]) { throw "Checksum mismatch: $name" }
+    Write-Host "SHA256 verified: $name"
+}
+```
+
+Expected output includes `SHA256 verified: best.pt` and `SHA256 verified: checkpoint_best_total.pth`. To install only one model, download its file and the manifest, then remove the other entry from `$models` before running the verification code. Set `ANALYTICS_MODEL` accordingly in the deployment instructions.
+
+**Security:** stop if verification fails. Checksums verify file consistency with the published release manifest, not the independent trustworthiness of the publisher. Never run untrusted PyTorch checkpoints.
+
+The checkpoint paths must be exactly:
+
 ```text
 outputs/training/yolo-penn-fudan/weights/best.pt
 outputs/training/rfdetr-penn-fudan/checkpoint_best_total.pth
 ```
-Create directories:
-```powershell
-New-Item -ItemType Directory -Force outputs/training/yolo-penn-fudan/weights, outputs/training/rfdetr-penn-fudan, inputs | Out-Null
-```
-Once assets are published, download from the repository Releases page and place them at those exact paths. Verify Get-FileHash -Algorithm SHA256 against the published manifest. Never load untrusted PyTorch checkpoints.
 
-Maintainer publishing procedure: create a GitHub release for the Sprint 7 code tag, attach best.pt and checkpoint_best_total.pth (and a checksum manifest), and document provenance and redistribution terms. Do not publish private surveillance footage or credentials.
+The locally downloaded `SHA256SUMS.txt` is intentionally excluded from Git with `.gitignore`; the official copy remains attached to the release.
 
 ## 3. Supply a startup video
 Record a short MP4 of yourself or another consenting person walking across a fixed camera view. Save as inputs/test_video.mp4. This is necessary even for browser webcam use because the configured worker starts with a looping file. No original test video is required.

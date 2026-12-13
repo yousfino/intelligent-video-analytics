@@ -1,5 +1,5 @@
 # Fresh installation — recreate trained models
-This reproduces the original fine-tuning workflow starting from publicly distributed base weights, not random initialization. The original checkpoint bytes and MLflow database cannot be recovered from Git.
+This reproduces the original fine-tuning workflow starting from publicly distributed base weights, not random initialization. The original checkpoint bytes and MLflow database are excluded from Git. The original trained weights are now available in [release v0.7.0](https://github.com/yousfino/intelligent-video-analytics/releases/tag/v0.7.0); follow [pretrained setup](setup-pretrained.md) to use those exact weights without retraining. This guide reproduces the fine-tuning workflow but not identical checkpoint bytes.
 
 ## 1. Environment
 Install the prerequisites and clone as in [pretrained setup](setup-pretrained.md). From the repository root:

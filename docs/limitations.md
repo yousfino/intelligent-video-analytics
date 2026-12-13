@@ -1,6 +1,6 @@
 # Limitations, security and troubleshooting
 - Local-only single operator; no TLS, RBAC, persistent sessions or external notification delivery. Keep ports bound to 127.0.0.1. Protect Docker access, footage, backups and passwords. Use consenting subjects and appropriate retention.
-- Missing checkpoints: obtain trusted original release assets if published or retrain. Git does not contain weights, dataset, input videos or original MLflow database.
+- Missing checkpoints: download trained weights and `SHA256SUMS.txt` from [release v0.7.0](https://github.com/yousfino/intelligent-video-analytics/releases/tag/v0.7.0), then follow [pretrained setup](setup-pretrained.md) for integrity verification. Git does not contain weights, dataset, input videos or original MLflow database.
 - API not ready: check inputs/test_video.mp4, selected checkpoint, CUDA compatibility, database migration, and docker logs iva-api. Browser source cannot reliably rescue a blocked startup source.
 - Login 503: configure operator password of at least 16 characters and recreate API. Login 429: wait a minute. API restart invalidates sessions.
 - UI stale: rebuild frontend and hard refresh. WebSocket origin must be localhost or 127.0.0.1 on supported ports.
