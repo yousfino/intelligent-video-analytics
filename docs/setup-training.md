@@ -1,8 +1,18 @@
 # Fresh installation — recreate trained models
 This reproduces the original fine-tuning workflow starting from publicly distributed base weights, not random initialization. The original checkpoint bytes and MLflow database are excluded from Git. The original trained weights are now available in [release v0.7.0](https://github.com/yousfino/intelligent-video-analytics/releases/tag/v0.7.0); follow [pretrained setup](setup-pretrained.md) to use those exact weights without retraining. This guide reproduces the fine-tuning workflow but not identical checkpoint bytes.
 
-## 1. Environment
-Install the prerequisites and clone as in [pretrained setup](setup-pretrained.md). From the repository root:
+## 1. Fresh clone and CUDA training environment
+
+From a completely empty development directory, clone first:
+
+```powershell
+git clone https://github.com/yousfino/intelligent-video-analytics.git
+cd intelligent-video-analytics
+```
+
+Install Python 3.11 and NVIDIA drivers before running the following commands. A CUDA-capable GPU is required to execute the original fine-tuning scripts.
+
+### Python environment
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -42,5 +52,12 @@ mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5000
 ```
 Open localhost:5000; stop MLflow with Ctrl+C. See [historical results](model-evaluation.md). If training only one model, run only its evaluation/benchmark and skip combined logging until both results exist.
 
-## 5. Run the application
-Create inputs/test_video.mp4 as described in the pretrained guide, then follow [deployment](deployment.md).
+## 5. Run the application with your **newly trained** checkpoint
+
+The bootstrap must skip the released-model checksum comparison because newly trained weights will have a different SHA-256 hash. It still builds the containers, generates a startup MP4, creates/migrates PostgreSQL and launches the UI.
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1 -Model rfdetr -UseLocalWeights
+```
+
+For your newly trained YOLO model, use `-Model yolo -UseLocalWeights` (or add `-Cpu` for CPU mode). Confirm the expected checkpoint file exists first. Refer to [deployment](deployment.md) for testing and maintenance.

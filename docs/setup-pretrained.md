@@ -1,38 +1,76 @@
-# Fresh installation — original trained models
-Target: Windows 11, PowerShell 7, Python 3.11, Docker Desktop with WSL2, NVIDIA GPU with CUDA 12.6-compatible driver (original RTX 4050 6 GB). Install Git, Python, Docker Desktop and optionally Node.js 22 for frontend tests. Start Docker Desktop. Internet access and adequate disk space are required.
+# Fresh installation — use original trained models (no training required)
 
-## 1. Clone
-```powershell
+This guide assumes **the entire project folder was deleted**. Everything needed for source code and trained weights is in the GitHub repository and the [v0.7.0 release](https://github.com/yousfino/intelligent-video-analytics/releases/tag/v0.7.0). It does **not** restore prior footage, events, custom zones, database records or the original MLflow database.
+
+## Prerequisites
+
+- Windows 11 with PowerShell 7 and Git.
+- Docker Desktop running Linux containers through WSL2 and Docker Compose v2.
+- For the recommended RF-DETR GPU path: an NVIDIA GPU, recent compatible driver and working Docker GPU access. The original system was validated with an RTX 4050 (6 GB) and CUDA 12.6-compatible PyTorch.
+- Internet access for container images and release downloads; enough free storage for Docker images and local recordings.
+- **Python is not required to run the already-trained models** using Docker. Python 3.11 is needed only if you want to train/evaluate models locally.
+
+## Quick start — clone and restore
+
+In PowerShell 7, choose a new working directory and run:
+
+\`\`\`powershell
 git clone https://github.com/yousfino/intelligent-video-analytics.git
 cd intelligent-video-analytics
-git switch main
-git rev-parse HEAD
-```
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1 -Model rfdetr
+\`\`\`
 
-## 2. Obtain the original trained checkpoints from GitHub Release v0.7.0
+The one-time bootstrap prompts for **three distinct passwords**: PostgreSQL, Grafana and IVA operator (minimum 16 characters). Save them securely; existing PostgreSQL/Grafana volumes require the same credentials on future launches. No credentials are committed.
 
-The original trained weights are excluded from Git but are now published as release assets. Release: https://github.com/yousfino/intelligent-video-analytics/releases/tag/v0.7.0
+The script will automatically:
+1. Download \`checkpoint_best_total.pth\` and \`SHA256SUMS.txt\` from GitHub Release v0.7.0.
+2. Compare the checkpoint SHA-256 with the release manifest and stop if mismatched.
+3. Build the GPU-enabled API Docker image.
+4. Create a **synthetic startup MP4** only when \`inputs/test_video.mp4\` does not exist.
+5. Start PostgreSQL, apply Alembic migration \`f32043a41a14\` from inside Docker, then launch API, frontend and monitoring services.
+6. Check API readiness.
 
-Published assets: `best.pt` (YOLO11n), `checkpoint_best_total.pth` (RF-DETR Nano), and `SHA256SUMS.txt` (SHA-256 verification manifest). These are separate from the Git source tree.
+The synthetic clip has **no real people**, so it produces no meaningful intrusions. It exists only to verify first boot. To demonstrate detection, open **http://localhost:8088**, sign in, then start a browser webcam or analyze a real MP4 containing consenting subjects.
 
-From the repository root in PowerShell:
+For the lighter CPU-only YOLO route:
 
-```powershell
+\`\`\`powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1 -Model yolo -Cpu
+\`\`\`
+
+This downloads \`best.pt\`, skips NVIDIA container GPU requirements and runs CPU inference (slower). To run YOLO on your GPU, omit \`-Cpu\`.
+
+**Before merging this documentation PR:** to test these instructions today, clone the \`docs/final-project-guide\` branch specifically:
+
+\`\`\`powershell
+git clone --branch docs/final-project-guide https://github.com/yousfino/intelligent-video-analytics.git iva-restore-test
+cd iva-restore-test
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1 -Model rfdetr
+\`\`\`
+
+After the PR is merged, the default \`main\` clone includes these scripts and no branch selection is needed.
+
+## Manual restore and checksum verification
+
+Release assets are stored separately from Git-tracked source files:
+
+| Release asset | Destination after download |
+|---|---|
+| \`best.pt\` | \`outputs/training/yolo-penn-fudan/weights/best.pt\` |
+| \`checkpoint_best_total.pth\` | \`outputs/training/rfdetr-penn-fudan/checkpoint_best_total.pth\` |
+| \`SHA256SUMS.txt\` | Project root (ignored by Git) |
+
+The following manual commands download and verify **both** models if you prefer not to use the bootstrap script.
+
+\`\`\`powershell
 $release = "https://github.com/yousfino/intelligent-video-analytics/releases/download/v0.7.0"
 New-Item -ItemType Directory -Force outputs/training/yolo-penn-fudan/weights, outputs/training/rfdetr-penn-fudan, inputs | Out-Null
 Invoke-WebRequest "$release/best.pt" -OutFile "outputs/training/yolo-penn-fudan/weights/best.pt"
 Invoke-WebRequest "$release/checkpoint_best_total.pth" -OutFile "outputs/training/rfdetr-penn-fudan/checkpoint_best_total.pth"
 Invoke-WebRequest "$release/SHA256SUMS.txt" -OutFile "SHA256SUMS.txt"
-```
-
-### Verify downloaded weights
-
-Check both files against the release manifest before loading any PyTorch checkpoint:
-
-```powershell
 $expected = @{}
 Get-Content "SHA256SUMS.txt" | ForEach-Object {
-    if ($_ -notmatch '^([a-fA-F0-9]{64})\s+\*?(.+?)\s*$') { throw "Invalid checksum entry: $_" }
+    if ($_ -notmatch '^([a-fA-F0-9]{64})\s+\*?(.+?)\s*$') { throw "Invalid SHA256 line: $_" }
     $expected[$Matches[2]] = $Matches[1].ToUpperInvariant()
 }
 $models = @{
@@ -40,29 +78,13 @@ $models = @{
     "checkpoint_best_total.pth" = "outputs/training/rfdetr-penn-fudan/checkpoint_best_total.pth"
 }
 foreach ($name in $models.Keys) {
-    if (-not $expected.ContainsKey($name)) { throw "Missing checksum entry: $name" }
-    if (-not (Test-Path $models[$name])) { throw "Checkpoint file missing: $name" }
-    $actual = (Get-FileHash -Algorithm SHA256 -Path $models[$name]).Hash
-    if ($actual -ne $expected[$name]) { throw "Checksum mismatch: $name" }
+    if (-not $expected.ContainsKey($name)) { throw "Missing manifest entry: $name" }
+    $hash = (Get-FileHash -Algorithm SHA256 -Path $models[$name]).Hash
+    if ($hash -ne $expected[$name]) { throw "Checksum mismatch: $name" }
     Write-Host "SHA256 verified: $name"
 }
-```
+\`\`\`
 
-Expected output includes `SHA256 verified: best.pt` and `SHA256 verified: checkpoint_best_total.pth`. To install only one model, download its file and the manifest, then remove the other entry from `$models` before running the verification code. Set `ANALYTICS_MODEL` accordingly in the deployment instructions.
+A matching hash establishes consistency with the published release manifest, **not independent authenticity**. Never load untrusted serialized PyTorch checkpoints.
 
-**Security:** stop if verification fails. Checksums verify file consistency with the published release manifest, not the independent trustworthiness of the publisher. Never run untrusted PyTorch checkpoints.
-
-The checkpoint paths must be exactly:
-
-```text
-outputs/training/yolo-penn-fudan/weights/best.pt
-outputs/training/rfdetr-penn-fudan/checkpoint_best_total.pth
-```
-
-The locally downloaded `SHA256SUMS.txt` is intentionally excluded from Git with `.gitignore`; the official copy remains attached to the release.
-
-## 3. Supply a startup video
-Record a short MP4 of yourself or another consenting person walking across a fixed camera view. Save as inputs/test_video.mp4. This is necessary even for browser webcam use because the configured worker starts with a looping file. No original test video is required.
-
-## 4. Deploy
-Follow [deployment](deployment.md) in full, including Python environment and first database migration. No dataset or training is needed for this route.
+For manual database/container setup use [deployment](deployment.md); for model fine-tuning rather than downloading release weights use [training setup](setup-training.md).

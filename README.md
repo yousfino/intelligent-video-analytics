@@ -8,6 +8,18 @@ A local, GPU-accelerated pedestrian surveillance platform that detects and track
 - React/TypeScript dashboard, FastAPI REST/WebSocket API, PostgreSQL, NGINX.
 - Docker Compose, Prometheus, Grafana, Alertmanager, pytest and Playwright CI.
 
+## Quick start from an empty laptop
+
+With Git, PowerShell 7 and Docker Desktop installed (and NVIDIA GPU support for RF-DETR), run:
+
+```powershell
+git clone https://github.com/yousfino/intelligent-video-analytics.git
+cd intelligent-video-analytics
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1 -Model rfdetr
+```
+
+The script downloads and verifies the released model, prompts for credentials, creates a synthetic startup clip, initializes PostgreSQL, builds Docker services and checks readiness. Open **http://localhost:8088**. See [pretrained setup](docs/setup-pretrained.md) for requirements and CPU fallback. For retraining, follow [training setup](docs/setup-training.md) and use `-UseLocalWeights` when deploying newly trained weights.
+
 ## Start here
 | Goal | Guide |
 |---|---|

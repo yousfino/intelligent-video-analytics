@@ -1,99 +1,111 @@
-# Full local deployment (Windows PowerShell 7)
-Run from the cloned repository root after obtaining at least one checkpoint and inputs/test_video.mp4. Keep Docker Desktop running. All published services must remain loopback-only.
+# Local deployment and verification (Windows / PowerShell 7)
 
-## 1. Prepare host migration tools
-If training environment already exists, activate it; otherwise:
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install alembic "SQLAlchemy>=2,<3" "psycopg[binary]>=3.2,<4"
-```
-```powershell
+This application is a **single-host, localhost-only prototype**, not a publicly hardened security service. Start Docker Desktop in Linux-container mode. For restoration from a blank laptop, follow [pretrained setup](setup-pretrained.md) first.
+
+## Recommended: automatic first-time setup
+
+\`\`\`powershell
+git clone https://github.com/yousfino/intelligent-video-analytics.git
+cd intelligent-video-analytics
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1 -Model rfdetr
+\`\`\`
+
+The bootstrap script handles release weights and SHA-256 verification, credential prompts, first-time database schema migration, Docker image builds, synthetic startup MP4, launching and readiness. Use \`-Model yolo -Cpu\` for CPU-only operation or \`-Model yolo\` for YOLO with GPU. If **you just trained your own model**, use \`-UseLocalWeights\` to retain its newly generated checkpoint rather than verifying against the original release.
+
+The script needs to run in a Windows PowerShell 7 terminal with Git, Docker Desktop and (for GPU mode) a compatible NVIDIA driver. It does not require host Python, a local dataset, or a manually downloaded sample video.
+
+## Manual first-time procedure (optional)
+
+If you prefer individual commands, download and verify model weights per [pretrained setup](setup-pretrained.md). Put an MP4 at \`inputs/test_video.mp4\`; alternatively let the bootstrap script generate a synthetic placeholder.
+
+Set passwords and model **in the current PowerShell window**, keeping passwords out of source files:
+
+\`\`\`powershell
+$env:POSTGRES_PASSWORD = Read-Host "PostgreSQL password" -MaskInput
+$env:GRAFANA_ADMIN_PASSWORD = Read-Host "Grafana password" -MaskInput
+$env:IVA_ADMIN_PASSWORD = Read-Host "IVA operator password (16+ chars)" -MaskInput
+$env:IVA_AUTH_ENABLED = "true"
+$env:ANALYTICS_MODEL = "rfdetr"
+$files = @("-f","compose.db.yaml","-f","compose.monitoring.yaml","-f","compose.api.yaml","-f","compose.unified.yaml","-f","compose.gpu.yaml","-f","compose.frontend.yaml")
+docker compose @files config --quiet
+docker compose @files build api
+docker compose -f compose.db.yaml up -d --wait
+docker compose @files run --rm --no-deps api python -m alembic upgrade head
+docker compose @files up -d --build --wait --wait-timeout 300
+docker compose @files ps
+\`\`\`
+
+The API Docker image includes \`alembic.ini\` and \`migrations/\`. No local Python installation is needed for this procedure. The first-run schema revision is \`f32043a41a14\`. **Apply migration before starting the API**. For CPU-only YOLO, select \`ANALYTICS_MODEL=yolo\` and omit the \`compose.gpu.yaml\` pair from \`$files\`. Never use \`down -v\` or \`--remove-orphans\` during normal maintenance.
+
+## Access services
+
+| Service | Local address |
+|---|---|
+| Authenticated surveillance UI | http://localhost:8088 |
+| Readiness | http://localhost:8000/ready |
+| Grafana (admin login) | http://localhost:3000 |
+| Prometheus | http://localhost:9090 |
+| Alertmanager | http://localhost:9093 |
+
+The synthetic startup video is generated from geometric shapes. It is **not a person-detection test**. To demonstrate actual detections, use Live monitoring → Start webcam or submit a consented MP4 video. In Restricted zone draw and save a polygon; step inside, inspect WebSocket alerts, recent intrusion events and their evidence. In Video analysis upload a video and inspect the job history.
+
+## Verification
+
+First check container health and database readiness:
+
+\`\`\`powershell
+docker compose @files ps
+Invoke-RestMethod http://localhost:8000/ready
+Invoke-RestMethod http://localhost:8000/database/health
+\`\`\`
+
+An optional automated validation script now supports authenticated deployments:
+
+\`\`\`powershell
+.\scripts\verify_stack.ps1
+\`\`\`
+
+It asks for the IVA password if the environment variable is absent. It checks health, Prometheus targets, eight alerting rules and inference frame progress. The full application can return HTTP 401 to unauthenticated requests; that is expected.
+
+If you want to inspect the API with a PowerShell session:
+
+\`\`\`powershell
+$env:IVA_ADMIN_PASSWORD = Read-Host "IVA operator password" -MaskInput
+$body = @{ password = $env:IVA_ADMIN_PASSWORD } | ConvertTo-Json
+Invoke-RestMethod http://localhost:8000/auth/login -Method Post -ContentType application/json -Body $body -SessionVariable iva | Out-Null
+Invoke-RestMethod http://localhost:8000/status -WebSession $iva
+Invoke-RestMethod http://localhost:8000/auth/logout -Method Post -WebSession $iva
+\`\`\`
+
+## Optional automated tests
+
+The **already-trained deployment does not require** running Python tests on the host. If you want all Python tests, install the Python training environment described in [training setup](setup-training.md), then create and migrate a separate test DB:
+
+\`\`\`powershell
+docker exec iva-postgres createdb -U analytics video_analytics_test
+docker compose @files run --rm --no-deps -e POSTGRES_DB=video_analytics_test api python -m alembic upgrade head
 $env:PYTHONPATH = "src"
 $env:POSTGRES_HOST = "127.0.0.1"
 $env:POSTGRES_PORT = "5435"
 $env:POSTGRES_USER = "analytics"
-$env:POSTGRES_DB = "video_analytics"
-$env:POSTGRES_PASSWORD = Read-Host "New database password" -MaskInput
-$env:GRAFANA_ADMIN_PASSWORD = Read-Host "New Grafana password" -MaskInput
-$env:IVA_ADMIN_PASSWORD = Read-Host "New operator password (16+ characters)" -MaskInput
-$env:IVA_AUTH_ENABLED = "true"
-$env:ANALYTICS_MODEL = "rfdetr"
-```
-Choose yolo instead if using YOLO weights. Use distinct passwords; retain them securely for future launches.
-
-## 2. Initialize PostgreSQL
-```powershell
-docker compose -f compose.db.yaml up -d --wait
-python -m alembic upgrade head
-python -m alembic current
-```
-Expected migration f32043a41a14 (head). Do not skip this on an empty database.
-
-## 3. Start full stack
-```powershell
-$files = @("-f","compose.db.yaml","-f","compose.monitoring.yaml","-f","compose.api.yaml","-f","compose.unified.yaml","-f","compose.gpu.yaml","-f","compose.frontend.yaml")
-docker compose @files config --quiet
-docker compose @files up -d --build --wait --wait-timeout 300
-docker compose @files ps
-```
-For CPU use YOLO and omit compose.gpu.yaml. GPU requires working NVIDIA Docker passthrough. Do not use the older start_stack script for full UI deployment: it omits the frontend.
-
-## 4. Open and demonstrate
-| Service | URL |
-|---|---|
-| Surveillance UI | http://localhost:8088 |
-| API readiness | http://localhost:8000/ready |
-| Grafana | http://localhost:3000 |
-| Prometheus | http://localhost:9090 |
-| Alertmanager | http://localhost:9093 |
-
-Sign in with operator password. Grafana uses admin and the configured Grafana password. Open Live monitoring, start webcam, grant permission, draw and save a restricted polygon, walk into it, inspect alert and event evidence after several seconds. Stop webcam to restore file source. Upload a short MP4 in Video analysis; check completion and history. Save runtime settings and refresh.
-
-## 5. Verify
-```powershell
-Invoke-RestMethod http://localhost:8000/ready
-Invoke-RestMethod http://localhost:8000/database/health
-$body = @{password=$env:IVA_ADMIN_PASSWORD} | ConvertTo-Json
-Invoke-RestMethod http://localhost:8000/auth/login -Method Post -ContentType application/json -Body $body -SessionVariable iva | Out-Null
-$before = (Invoke-RestMethod http://localhost:8000/status -WebSession $iva).frames_processed
-Start-Sleep 5
-$after = (Invoke-RestMethod http://localhost:8000/status -WebSession $iva).frames_processed
-if ($after -le $before) { throw "No frame progress" }
-Invoke-RestMethod http://localhost:8000/auth/logout -Method Post -WebSession $iva
-docker logs --tail 50 iva-api
-```
-The legacy verify_stack.ps1 uses unauthenticated /status and is not fully compatible with enabled auth. Check Prometheus targets and eight alert rules manually. Unauthenticated /events should return 401.
-
-## 6. Optional regression tests
-Install the full Windows requirements using the training guide. Create a separate test database once:
-```powershell
-docker exec iva-postgres createdb -U analytics video_analytics_test
 $env:POSTGRES_DB = "video_analytics_test"
-python -m alembic upgrade head
 $env:IVA_AUTH_ENABLED = "false"
 $env:ANALYTICS_DATABASE_ENABLED = "false"
 $env:ANALYTICS_WATCHDOG_ENABLED = "false"
 python -m pytest tests/ -v
-$env:POSTGRES_DB = "video_analytics"
-$env:IVA_AUTH_ENABLED = "true"
-$env:ANALYTICS_DATABASE_ENABLED = "true"
-$env:ANALYTICS_WATCHDOG_ENABLED = "true"
-```
-Historical baseline: 131 passed, 3 warnings. Frontend (Node 22):
-```powershell
-cd frontend
-npm install --no-audit --no-fund
-npx playwright install chromium
-npm run build
-npm run test:e2e
-cd ..
-```
-One mocked login/logout browser test. CI pins Ubuntu 24.04.
+\`\`\`
 
-## 7. Stop and restart
-```powershell
+Supply the same \`POSTGRES_PASSWORD\` used for the running DB, and retain your source environment setup. Historical local acceptance: 131 passed with three dependency warnings. Frontend tests require Node.js 22, \`cd frontend\`, \`npm install\`, \`npx playwright install chromium\`, \`npm run build\`, \`npm run test:e2e\`. Browser tests use mocked API responses, not a real end-to-end surveillance feed.
+
+## Stop, restart and preserve state
+
+From a new PowerShell terminal, re-enter the same \`POSTGRES_PASSWORD\` and \`GRAFANA_ADMIN_PASSWORD\` values and recreate \`$files\` as above, then:
+
+\`\`\`powershell
 docker compose @files stop
 docker compose @files up -d --wait --wait-timeout 300
-```
-Re-enter the same secrets and compose file list in a new shell. Preserve PostgreSQL named volume and outputs directory. Never use down -v or --remove-orphans for routine maintenance. Rotate credentials through their respective services, not merely by changing environment variables.
+\`\`\`
+
+The PostgreSQL Docker volume and \`outputs/\` folder persist separately from containers; preserve them if you want historical events, evidence, zones and queued-job history. Model weights remain in \`outputs/training/\`. Docker Desktop passwords stored in the original bootstrap process do not automatically carry into future PowerShell sessions. **Deleting the entire project directory or Docker volumes loses local runtime data and settings**, even though GitHub can restore the code and release checkpoints.
+
+If a step fails, inspect \`docker logs --tail 100 iva-api\`, \`docker compose @files ps\`, and [troubleshooting](limitations.md). Do not reset volumes simply to solve a password mismatch.

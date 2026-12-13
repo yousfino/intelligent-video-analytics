@@ -3,7 +3,8 @@
 param(
     [ValidateSet("yolo", "rfdetr")]
     [string]$Model = "rfdetr",
-    [switch]$Cpu
+    [switch]$Cpu,
+    [switch]$UseLocalWeights
 )
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
@@ -28,35 +29,42 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     throw "Install Docker Desktop and start its Linux engine first."
 }
 Run-Docker -Commands @("info", "--format", "{{.ServerVersion}}")
-Write-Host "Restoring $Model from release v0.7.0"
-$release = "https://github.com/yousfino/intelligent-video-analytics/releases/download/v0.7.0"
-$manifest = Join-Path $root "SHA256SUMS.txt"
-Invoke-WebRequest "$release/SHA256SUMS.txt" -OutFile $manifest
-
-$expected = @{}
-foreach ($line in (Get-Content -LiteralPath $manifest)) {
-    if ($line -notmatch '^([0-9A-Fa-f]{64})\s+\*?(.+?)\s*$') {
-        throw "Invalid SHA256SUMS entry: $line"
-    }
-    $expected[$Matches[2]] = $Matches[1].ToUpperInvariant()
-}
 $name = if ($Model -eq "yolo") { "best.pt" } else { "checkpoint_best_total.pth" }
 $relative = if ($Model -eq "yolo") {
     "outputs/training/yolo-penn-fudan/weights/best.pt"
 } else {
     "outputs/training/rfdetr-penn-fudan/checkpoint_best_total.pth"
 }
-if (-not $expected.ContainsKey($name)) { throw "Missing checksum for $name" }
 $checkpoint = Join-Path $root $relative
 New-Item -ItemType Directory -Force (Split-Path $checkpoint -Parent) | Out-Null
-if (-not (Test-Path -LiteralPath $checkpoint)) {
-    Invoke-WebRequest "$release/$name" -OutFile $checkpoint
+if ($UseLocalWeights) {
+    if (-not (Test-Path -LiteralPath $checkpoint)) {
+        throw "Your locally trained checkpoint does not exist: $checkpoint"
+    }
+    Write-Host "Using local trained checkpoint (no release checksum applies)."
+    Write-Host "Local SHA256: $((Get-FileHash -LiteralPath $checkpoint -Algorithm SHA256).Hash)"
+} else {
+    Write-Host "Restoring $Model from release v0.7.0"
+    $release = "https://github.com/yousfino/intelligent-video-analytics/releases/download/v0.7.0"
+    $manifest = Join-Path $root "SHA256SUMS.txt"
+    Invoke-WebRequest "$release/SHA256SUMS.txt" -OutFile $manifest
+    $expected = @{}
+    foreach ($line in (Get-Content -LiteralPath $manifest)) {
+        if ($line -notmatch '^([0-9A-Fa-f]{64})\s+\*?(.+?)\s*$') {
+            throw "Invalid SHA256SUMS entry: $line"
+        }
+        $expected[$Matches[2]] = $Matches[1].ToUpperInvariant()
+    }
+    if (-not $expected.ContainsKey($name)) { throw "Missing checksum for $name" }
+    if (-not (Test-Path -LiteralPath $checkpoint)) {
+        Invoke-WebRequest "$release/$name" -OutFile $checkpoint
+    }
+    $actual = (Get-FileHash -LiteralPath $checkpoint -Algorithm SHA256).Hash
+    if ($actual -ne $expected[$name]) {
+        throw "Release checkpoint SHA-256 mismatch: $checkpoint. If this is a freshly trained model, rerun with -UseLocalWeights. Otherwise remove the file and download again."
+    }
+    Write-Host "SHA256 verified: $name"
 }
-$actual = (Get-FileHash -LiteralPath $checkpoint -Algorithm SHA256).Hash
-if ($actual -ne $expected[$name]) {
-    throw "Checkpoint SHA-256 mismatch: $checkpoint. Remove the file and retry."
-}
-Write-Host "SHA256 verified: $name"
 
 function Ensure-Password {
     param([string]$VariableName, [string]$Prompt)
