@@ -40,7 +40,9 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1 -Model yol
 
 This downloads `best.pt`, skips NVIDIA container GPU requirements and runs CPU inference (slower). To run YOLO on your GPU, omit `-Cpu`.
 
-**Before merging this documentation PR:** to test these instructions today, clone the `docs/final-project-guide` branch specifically:
+**Before merging this documentation PR:** if the old IVA stack is still deployed on this same Docker Desktop instance, first run `docker compose @files down` from the **original project directory** using its existing Compose file list and credentials. This removes the old containers but **not** their named volumes (do not add `-v`). Simply stopping containers is insufficient: their names remain reserved and would conflict with a second clone's `iva-api`, `iva-postgres`, etc. Alternatively test on a separate machine or isolated Docker context.
+
+To test these instructions today, clone the `docs/final-project-guide` branch specifically:
 
 ```powershell
 git clone --branch docs/final-project-guide https://github.com/yousfino/intelligent-video-analytics.git iva-restore-test

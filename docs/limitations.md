@@ -14,3 +14,5 @@
 
 - Bootstrap uses a synthetic no-person clip for startup only; intrusion alerts require a real person in a webcam or video. For newly trained weights use bootstrap `-UseLocalWeights` rather than attempting to match the release hashes.
 - The bootstrap runs first-time migrations inside the API Docker image. If restarting later, re-enter the existing PostgreSQL/Grafana passwords in a new shell; changing environment variables does not rotate stored database accounts.
+
+- Testing a second clone on the same Docker Desktop engine requires removing the old stack's *containers* first via the original project's `docker compose ... down` **without** `-v`. Explicit `iva-*` container names conflict even when old containers are stopped; named volumes remain intact.
