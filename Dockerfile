@@ -31,6 +31,8 @@ RUN python -m pip install --no-cache-dir \
 
 COPY src/ ./src/
 COPY scripts/ ./scripts/
+COPY migrations/ ./migrations/
+COPY alembic.ini ./alembic.ini
 COPY configs/ ./configs/
 
 EXPOSE 8000
