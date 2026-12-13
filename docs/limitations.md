@@ -10,7 +10,7 @@
 - Runtime settings cover entry/exit frames and evidence retention/storage only. Model selection, confidence, clip duration/FPS are not editable through the UI.
 - Small pedestrian dataset; native-framework metrics not directly comparable. No guarantee of detection under occlusion, lighting changes or unusual viewpoints.
 - Historical warnings: ByteTrack and torch.jit.script deprecations; RF-DETR inference optimization outstanding.
-- The fresh-clone restore script was source-reviewed and a synthetic MP4 encoding/decoding test succeeded with available OpenCV, but the full Windows Docker/GPU restore has not been independently executed on a clean laptop. Some Docker/frontend dependencies remain partially unpinned. Original checkpoints are available as published release assets; clean-machine installation acceptance remains open.
+- The RF-DETR fresh-source restore and five functional acceptance checks passed on Windows on 2026-12-13, using a new database volume and cached Docker layers. Frontend dependencies are locked with npm ci. Fully uncached installation, YOLO restoration and retraining remain unverified; Docker base tags and some Python dependencies are not fully pinned.
 
 - Bootstrap uses a synthetic no-person clip for startup only; intrusion alerts require a real person in a webcam or video. For newly trained weights use bootstrap `-UseLocalWeights` rather than attempting to match the release hashes.
 - The bootstrap runs first-time migrations inside the API Docker image. If restarting later, re-enter the existing PostgreSQL/Grafana passwords in a new shell; changing environment variables does not rotate stored database accounts.

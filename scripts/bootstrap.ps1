@@ -29,6 +29,21 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     throw "Install Docker Desktop and start its Linux engine first."
 }
 Run-Docker -Commands @("info", "--format", "{{.ServerVersion}}")
+# Allow retries in this checkout, but never take over another checkout's containers.
+$names = @("iva-api", "iva-frontend", "iva-postgres", "iva-grafana",
+           "iva-prometheus", "iva-alertmanager", "iva-alert-webhook")
+$existing = @(Run-Docker -Commands @("ps", "-a", "--format", "{{.Names}}"))
+$conflicts = @()
+foreach ($container in $names) {
+    if ($existing -contains $container) {
+        $owner = Run-Docker -Commands @("inspect", "--format",
+            '{{ index .Config.Labels "com.docker.compose.project.working_dir" }}', $container)
+        if ($owner -ne $root) { $conflicts += $container }
+    }
+}
+if ($conflicts.Count -gt 0) {
+    throw "Existing containers belong to another checkout: $($conflicts -join ', '). See docs/setup-pretrained.md for safe removal without deleting volumes."
+}
 $name = if ($Model -eq "yolo") { "best.pt" } else { "checkpoint_best_total.pth" }
 $relative = if ($Model -eq "yolo") {
     "outputs/training/yolo-penn-fudan/weights/best.pt"

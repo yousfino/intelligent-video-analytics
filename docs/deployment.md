@@ -77,6 +77,10 @@ Invoke-RestMethod http://localhost:8000/status -WebSession $iva
 Invoke-RestMethod http://localhost:8000/auth/logout -Method Post -WebSession $iva
 ```
 
+## Recorded restoration acceptance
+
+On 2026-12-13, the developer restored RF-DETR from a fresh source clone and a new PostgreSQL volume on Windows with PowerShell 7.7.1 and Docker Engine 29.1.3. The release checksum, synthetic video, migration, locked frontend build, all seven container health checks and API readiness passed. The developer also confirmed authentication, webcam person detection, restricted-zone detection, uploaded video analysis and monitoring. Docker build layers were reused. A fully uncached installation, YOLO restoration and retraining were not independently validated. The later container preflight change requires a separate smoke test.
+
 ## Optional automated tests
 
 The **already-trained deployment does not require** running Python tests on the host. If you want all Python tests, install the Python training environment described in [training setup](setup-training.md), then create and migrate a separate test DB:
@@ -95,7 +99,7 @@ $env:ANALYTICS_WATCHDOG_ENABLED = "false"
 python -m pytest tests/ -v
 ```
 
-Supply the same `POSTGRES_PASSWORD` used for the running DB, and retain your source environment setup. Historical local acceptance: 131 passed with three dependency warnings. Frontend tests require Node.js 22, `cd frontend`, `npm install`, `npx playwright install chromium`, `npm run build`, `npm run test:e2e`. Browser tests use mocked API responses, not a real end-to-end surveillance feed.
+Supply the same `POSTGRES_PASSWORD` used for the running DB, and retain your source environment setup. Historical local acceptance: 131 passed with three dependency warnings. Frontend tests require Node.js 22, `cd frontend`, `npm ci`, `npx playwright install chromium`, `npm run build`, `npm run test:e2e`. Browser tests use mocked API responses, not a real end-to-end surveillance feed.
 
 ## Stop, restart and preserve state
 

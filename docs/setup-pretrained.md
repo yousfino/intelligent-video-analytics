@@ -10,6 +10,14 @@ This guide assumes **the entire project folder was deleted**. Everything needed 
 - Internet access for container images and release downloads; enough free storage for Docker images and local recordings.
 - **Python is not required to run the already-trained models** using Docker. Python 3.11 is needed only if you want to train/evaluate models locally.
 
+Install PowerShell 7 if `pwsh --version` fails:
+
+```powershell
+winget install --id Microsoft.PowerShell --source winget
+```
+
+Open a new terminal and verify with `pwsh --version`. Windows PowerShell 5.1 is not sufficient.
+
 ## Quick start — clone and restore
 
 In PowerShell 7, choose a new working directory and run:
@@ -40,7 +48,13 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1 -Model yol
 
 This downloads `best.pt`, skips NVIDIA container GPU requirements and runs CPU inference (slower). To run YOLO on your GPU, omit `-Cpu`.
 
-**Before merging this documentation PR:** if the old IVA stack is still deployed on this same Docker Desktop instance, first run `docker compose @files down` from the **original project directory** using its existing Compose file list and credentials. This removes the old containers but **not** their named volumes (do not add `-v`). Simply stopping containers is insufficient: their names remain reserved and would conflict with a second clone's `iva-api`, `iva-postgres`, etc. Alternatively test on a separate machine or isolated Docker context.
+****Existing installation on the same Docker engine:** the bootstrap checks for IVA containers owned by another checkout before downloading weights. Stop the old stack using its original Compose files and credentials, then remove its containers with Compose down (without `-v`). If the old checkout is unavailable, inspect the containers with `docker ps -a --filter "name=iva-"`. After confirming they are the old IVA stack and all stopped, remove them explicitly:
+
+```powershell
+docker rm iva-api iva-frontend iva-grafana iva-prometheus iva-alertmanager iva-alert-webhook iva-postgres
+```
+
+Only remove names that actually exist. Named volumes are retained; container writable-layer data is not. Never prune volumes. A retry from the same checkout is allowed. Use the same database password on retries.
 
 To test these instructions today, clone the `docs/final-project-guide` branch specifically:
 
