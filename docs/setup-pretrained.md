@@ -48,7 +48,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1 -Model yol
 
 This downloads `best.pt`, skips NVIDIA container GPU requirements and runs CPU inference (slower). To run YOLO on your GPU, omit `-Cpu`.
 
-****Existing installation on the same Docker engine:** the bootstrap checks for IVA containers owned by another checkout before downloading weights. Stop the old stack using its original Compose files and credentials, then remove its containers with Compose down (without `-v`). If the old checkout is unavailable, inspect the containers with `docker ps -a --filter "name=iva-"`. After confirming they are the old IVA stack and all stopped, remove them explicitly:
+**Existing installation on the same Docker engine:** the bootstrap checks for IVA containers owned by another checkout before downloading weights. Stop the old stack using its original Compose files and credentials, then remove its containers with Compose down (without `-v`). If the old checkout is unavailable, inspect the containers with `docker ps -a --filter "name=iva-"`. After confirming they are the old IVA stack and all stopped, remove them explicitly:
 
 ```powershell
 docker rm iva-api iva-frontend iva-grafana iva-prometheus iva-alertmanager iva-alert-webhook iva-postgres
