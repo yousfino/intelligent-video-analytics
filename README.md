@@ -1,73 +1,23 @@
-# Intelligent Video Analytics Platform
+# Intelligent Video Analytics
+A local, GPU-accelerated pedestrian surveillance platform that detects and tracks people, identifies restricted-zone entries, records evidence and presents live alerts in an authenticated web console.
 
-## Hardware
+## Features
+- YOLO11n or RF-DETR Nano person detection; ByteTrack tracking.
+- Browser webcam, prerecorded video and queued server-side video analysis.
+- Persistent polygon zones, entry/exit confirmation, event history and JPEG/AVI evidence.
+- React/TypeScript dashboard, FastAPI REST/WebSocket API, PostgreSQL, NGINX.
+- Docker Compose, Prometheus, Grafana, Alertmanager, pytest and Playwright CI.
 
-- Intel i5-13500H
-- 16 GB RAM
-- RTX 4050, 6 GB VRAM
-- CUDA Toolkit 12.6
-- NVIDIA driver 566.24
+## Start here
+| Goal | Guide |
+|---|---|
+| Run with original trained checkpoints | [Pretrained setup](docs/setup-pretrained.md) |
+| Recreate trained checkpoints | [Training setup](docs/setup-training.md) |
+| Launch the full stack | [Deployment](docs/deployment.md) |
+| Understand design and algorithms | [Architecture](docs/architecture.md) |
+| Review measured results | [Model evaluation](docs/model-evaluation.md) |
+| Present to engineers | [Technical presentation](docs/technical-presentation.md) |
+| Present to nontechnical audiences | [Nontechnical presentation](docs/nontechnical-presentation.md) |
+| Understand risks and troubleshoot | [Limitations](docs/limitations.md) |
 
-## Planned Tech Stack
-
-- Programming: Python
-- Deep Learning: PyTorch
-- Object Detection: Ultralytics YOLO, RF-DETR
-- Tracking: ByteTrack
-- Segmentation: YOLO Segmentation
-- Video Processing: OpenCV
-- Vision-Language AI: Small Qwen-VL-family model
-- Experiment Tracking: MLflow
-- Model Export: ONNX, TensorRT
-- Backend API: FastAPI
-- Dashboard: React + TypeScript
-- Containerization: Docker
-- Version Control: Git + GitHub
-
-## System Architecture
-
-![alt text](docs/system_arch.png)
-
-## How Tracking Works
-
-![alt text](docs/tracking_workflow.png)
-
-## Model Training & Evaluation Architecture
-
-![alt text](docs/train_eval_arch.png)
-
-## Dataset Strategy
-
-I'm starting with Penn-Fudan Pedestrian, a small, publicly available pedestrian dataset with 170 images and pedestrian annotations.
-It's useful for validating the entire training workflow on my RTX 4050 with 6 GB VRAM.
-Eventually, I will have to expand later to a larger dataset because this one is too small for a robust production-quality benchmark.
-The Penn-Fudan Pedestrian dataset contains 170 pedestrian images with segmentation masks and object-level bounding boxes derivable from the masks. The segmentation masks will be used to derive bouding boxes, then export YOLO and COCO annotations.
-Finally, this pedestrian dataset will be split into a deterministic 70/15/15 split, resulting with:
-
-- Training: 118 images, for fine-tuning model weights.
-- Validation: 25 images, for selecting checkpoints and tuning hyperparameters.
-- Test: 27 images, for final evaluation only.
-
-## Training Plan
-
-Using my NVIDIA RTX 4050 GPU with 6 GM VRAM, I will keep the experiments relatively small:
-![alt text](docs/training_plan.png)
-
-## Current Limitations
-
-The following limitations need to be addressed after successful development:
-
-- Dataset is small and the split has substantial statistical uncertainty.
-
-## Fixes to be Addressed
-
-The following must be resolved once a stable benchmark has been reached:
-
-- `supervision.ByteTrack` is deprecated in the currently installed version. This dependency should be addressed before any future library upgrades.
-  - Console warning: The `ByteTrack` was deprecated since v0.28.0. It will be removed in v0.30.0.
-- `torch.jit.script` is deprecated. Need to switch to either `torch.compile` or `torch.export`.
-  - Console warning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
-- RF-DETR: The checkpoint loads successfully, but inference is not optimized.
-  - Console warning: rf-detr - Model is not optimized for inference. Latency may be higher than expected. Create predictor = native_model.inference(...) and use predictor.predict(...). For a checkpoint, first load native_model = RFDETR.from_checkpoint(...).
-- The `RFDETRLargeDeprecated` was deprecated since v1.7.0. It will be removed in v2.0.0.
-- Use a size-specific class such as `RFDETRSmall` instead (see the migration guide).
+**Release status:** Sprint 7 local prototype. 131 backend tests and one mocked browser test passed during acceptance; both PR checks passed according to the developer's validation. Not certified for public deployment. Original weights and videos are not in Git; see setup guides. No segmentation, vision-language model, TensorRT or multi-camera implementation is claimed.

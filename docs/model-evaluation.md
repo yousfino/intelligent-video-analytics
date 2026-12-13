@@ -1,4 +1,4 @@
-# Sprint 3 — Model Training, Evaluation & Benchmarking
+# Historical model training, evaluation and benchmarking
 
 **Project:** Intelligent Video Analytics  
 **Status:** Core Sprint 3A–3D implementation complete  
