@@ -36,4 +36,4 @@ The script downloads and verifies the released model, prompts for credentials, c
 
 **Restoration validation:** RF-DETR fresh-source deployment and all five functional acceptance checks passed on Windows on 2026-12-13 using cached Docker layers. See [deployment](docs/deployment.md) for scope and limitations.
 
-**Release status:** Sprint 7 local prototype. 131 backend tests and one mocked browser test passed during acceptance; both PR checks passed according to the developer's validation. Not certified for public deployment. Original weights are available as release assets, not tracked Git files; example input videos are not supplied. See setup guides. No segmentation, vision-language model, TensorRT or multi-camera implementation is claimed.
+**Release status:** Sprint 7 local prototype. 131 backend tests and one mocked browser test passed during acceptance. Not certified for public deployment. Original weights are available as release assets, not tracked Git files; example input videos are not supplied. See setup guides. No segmentation, vision-language model, TensorRT or multi-camera implementation is claimed.
